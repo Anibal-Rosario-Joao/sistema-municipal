@@ -35,12 +35,29 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
   const [selectedZone, setSelectedZone] = useState("");
   const [isZoneDropdownOpen, setIsZoneDropdownOpen] = useState(false);
   const [zoneSearchTerm, setZoneSearchTerm] = useState("");
-
+  
+  // ESTADOS PARA A ATRIBUIÇÃO (NOMES FICTÍCIOS)
+  const [selectedTecnico, setSelectedTecnico] = useState("");
+  const [selectedFiscal, setSelectedFiscal] = useState("");
+  
+  // Dados fictícios temporários
+  const tecnicosMock = [
+    { id: "TEC-001", nome: "Eng. Carlos dos Santos" },
+    { id: "TEC-002", nome: "Eng. Almeida Alberto" },
+    { id: "TEC-003", nome: "Eng. Amélia Macamo" }
+  ];
+  
+  const fiscaisMock = [
+    { id: "FIS-001", nome: "Fiscal João Nhaca" },
+    { id: "FIS-002", nome: "Fiscal Mateus Bila" },
+    { id: "FIS-003", nome: "Fiscal Beatriz Tembe" }
+  ];
+  
   // ESTADOS DO FILTRO: ESTRITAMENTE 1 CAMPO DE TEXTO, 1 TIPO E 1 ESTADO
   const [obras, setObras] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   
-  const [searchTerm, setSearchTerm] = useState(""); 
+  const [searchTerm, setSearchTerm] = useState("");
   const [searchType, setSearchType] = useState<"nome" | "descricao" | "zona">("nome");
   const [statusFilter, setStatusFilter] = useState("");
 
@@ -53,7 +70,6 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
     setIsLoading(true);
     try {
       let url = "https://udder-grudging-cola.ngrok-free.dev/api/obras";
-
       if (options?.clear) {
         setSearchTerm("");
         setStatusFilter("");
@@ -61,7 +77,7 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
 
       const term = options?.clear ? "" : searchTerm.trim();
       const targetEstado = options?.estado !== undefined ? options.estado : (options?.clear ? "" : statusFilter);
-
+      
       // Constrói a URL dinamicamente dependendo do campo selecionado no Dropdown
       if (term) {
         const params = new URLSearchParams();
@@ -76,7 +92,7 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
         method: "GET",
         headers: {
           "Authorization": `Bearer ${localStorage.getItem("authToken")}`,
-          "ngrok-skip-browser-warning": "true" 
+          "ngrok-skip-browser-warning": "true"
         }
       });
       if (!response.ok) throw new Error("Erro ao buscar dados da API");
@@ -115,10 +131,12 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
     }
 
     const storedUserId = localStorage.getItem("userId");
-    const requerenteId = storedUserId ? parseInt(storedUserId, 10) : 9;
+    const requerenteId = storedUserId ?
+      parseInt(storedUserId, 10) : 9;
 
     const zoneValue = formData.get("zone") as string;
-    const cleanZone = zoneValue ? zoneValue.split(" (")[0].toLowerCase() : "";
+    const cleanZone = zoneValue ?
+      zoneValue.split(" (")[0].toLowerCase() : "";
 
     const data = {
       nome: formData.get("name"),
@@ -126,9 +144,9 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
       endereco: formData.get("address"),
       latitude: latitude,
       longitude: longitude,
-      requerenteId: requerenteId, 
-      dataInicioPrevista: formData.get("startDate"),
-      dataFimPrevista: formData.get("endDate") || null,
+      requerenteId: requerenteId,
+      dataInicio: formData.get("startDate"),
+      dataFim: formData.get("endDate") || null,
       zona: cleanZone
     };
 
@@ -217,6 +235,15 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
     }
   };
 
+  const handleDesignateSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    console.log("Atribuindo à obra:", selectedObra?.id, { tecnicoId: selectedTecnico, fiscalId: selectedFiscal });
+    alert("Equipa designada com sucesso (Simulação)!");
+    setSelectedTecnico("");
+    setSelectedFiscal("");
+    setCurrentView("list");
+  };
+
   const renderCreateForm = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300">
       <div className="flex items-center justify-between mb-6">
@@ -297,7 +324,8 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
                                   setZoneSearchTerm("");
                                 }}
                                 className={`text-left text-xs px-2 py-1.5 rounded transition-colors flex items-center justify-between gap-1 group ${
-                                  isSelected ? "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 font-medium" : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                  isSelected ?
+                                  "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 font-medium" : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                                 }`}
                               >
                                 <span className="truncate">{bairro}</span>
@@ -383,6 +411,74 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
     </div>
   );
 
+  const renderDesignateForm = () => (
+    <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-2xl mx-auto space-y-6">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <UserPlus className="w-5 h-5 text-blue-600 dark:text-blue-400" /> Designar Responsáveis
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Selecione o técnico e o fiscal para gerir a obra: <span className="font-semibold text-slate-700 dark:text-slate-200">{selectedObra?.nome}</span>
+          </p>
+        </div>
+        <button onClick={() => setCurrentView("list")} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      <form onSubmit={handleDesignateSubmit} className="space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Técnico Responsável</label>
+            <select
+              value={selectedTecnico}
+              onChange={(e) => setSelectedTecnico(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white transition-all"
+              required
+            >
+              <option value="">Selecione um técnico...</option>
+              {tecnicosMock.map((t) => (
+                <option key={t.id} value={t.id}>{t.nome} ({t.id})</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Fiscal Responsável</label>
+            <select
+              value={selectedFiscal}
+              onChange={(e) => setSelectedFiscal(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white transition-all"
+              required
+            >
+              <option value="">Selecione um fiscal...</option>
+              {fiscaisMock.map((f) => (
+                <option key={f.id} value={f.id}>{f.nome} ({f.id})</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => { setCurrentView("list"); setSelectedTecnico(""); setSelectedFiscal(""); }}
+            className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg shadow-sm transition-colors flex items-center gap-2"
+          >
+            <CheckCircle className="w-4 h-4" /> Gravar Designação
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+
   const renderDetails = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-6">
@@ -444,7 +540,6 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
 
   const renderDelete = () => {
     const assigned = isObraAtribuida(selectedObra);
-
     return (
       <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-sm mx-auto">
         <h2 className="text-lg font-bold text-rose-600 dark:text-rose-400 mb-4">Eliminar Obra</h2>
@@ -472,8 +567,8 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
           {!assigned && (
             <button 
               type="button" 
-              onClick={handleDeleteObra} 
-              disabled={isSubmitting} 
+              onClick={handleDeleteObra}
+              disabled={isSubmitting}
               className="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors disabled:opacity-50"
             >
               {isSubmitting ? "A Remover..." : "Remover"}
@@ -487,12 +582,11 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
   const renderList = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
       
-      {/* CABEÇALHO COM TUDO NUMA ÚNICA LINHA EM MODO DESKTOP (lg:flex-row) */}
+      {/* CABEÇALHO COM TUDO NUMA ÚNICA LINHA EM MODO DESKTOP */}
       <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         
         {/* LADO ESQUERDO: SELETOR E PESQUISA */}
         <div className="flex flex-col sm:flex-row gap-2 w-full lg:flex-1 lg:max-w-2xl">
-          
           <div className="relative w-full sm:w-36 lg:w-40 shrink-0">
             <select
               value={searchType}
@@ -521,7 +615,6 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
 
         {/* LADO DIREITO: ESTADO E ACÇÕES */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto justify-end">
-          
           <div className="relative flex items-center shrink-0 w-full sm:w-auto">
             <Filter className="w-4 h-4 absolute left-3 text-slate-400 pointer-events-none" />
             <select 
@@ -564,6 +657,7 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
           <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400">
             <tr>
               <th className="px-4 py-3 font-medium">Nº da obra</th>
+              {isAdmin && <th className="px-4 py-3 font-medium">Criado Por</th>}
               <th className="px-4 py-3 font-medium">Nome</th>
               <th className="px-4 py-3 font-medium">Zona</th>
               <th className="px-4 py-3 font-medium">Estado</th>
@@ -573,11 +667,11 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
             {isLoading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">A carregar obras...</td>
+                <td colSpan={isAdmin ? 6 : 5} className="px-4 py-8 text-center text-slate-500">A carregar obras...</td>
               </tr>
             ) : obras.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">Nenhuma obra encontrada.</td>
+                <td colSpan={isAdmin ? 6 : 5} className="px-4 py-8 text-center text-slate-500">Nenhuma obra encontrada.</td>
               </tr>
             ) : (
               obras.map((obra, index) => (
@@ -586,6 +680,12 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
                     {index + 1}
                   </td>
                   
+                  {isAdmin && (
+                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                      {obra.criadoPorNome || "Desconhecido"}
+                    </td>
+                  )}
+
                   <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
                     <div className="font-semibold text-slate-900 dark:text-white">
                       {obra.nome}
@@ -609,9 +709,8 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
                     </span>
                   </td>
                   <td className="px-4 py-3 flex items-center justify-end gap-3">
-                    
                     <button 
-                      onClick={() => { setSelectedObra(obra); setCurrentView("details"); }} 
+                      onClick={() => { setSelectedObra(obra); setCurrentView("details"); }}
                       className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
                       title="Ver Detalhes"
                     >
@@ -627,17 +726,26 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
                       </button>
 
                       {activeDropdown === obra.id && (
-                        <div className="absolute right-0 mt-2 w-36 bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-50">
+                        <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-50 overflow-hidden">
+                          {isAdmin && (
+                            <button 
+                              onClick={() => { setSelectedObra(obra); setCurrentView("designate"); setActiveDropdown(null); }}
+                              className="w-full text-left px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800"
+                            >
+                              <UserPlus className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Atribuir Responsáveis
+                            </button>
+                          )}
+
                           <button 
-                            onClick={() => { setSelectedObra(obra); setCurrentView("update"); setActiveDropdown(null); }} 
-                            className="w-full text-left px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-t-lg flex items-center gap-2"
+                            onClick={() => { setSelectedObra(obra); setCurrentView("update"); setActiveDropdown(null); }}
+                            className="w-full text-left px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2"
                           >
                             <Edit className="w-4 h-4" /> Alterar
                           </button>
                           
                           <button 
-                            onClick={() => { setSelectedObra(obra); setCurrentView("delete"); setActiveDropdown(null); }} 
-                            className="w-full text-left px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-b-lg flex items-center gap-2"
+                            onClick={() => { setSelectedObra(obra); setCurrentView("delete"); setActiveDropdown(null); }}
+                            className="w-full text-left px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 flex items-center gap-2"
                           >
                             <Trash2 className="w-4 h-4" /> Eliminar
                           </button>
@@ -661,6 +769,7 @@ export function ObrasList({ currentRole }: { currentRole?: string }) {
       {currentView === "update" && renderUpdateForm()}
       {currentView === "details" && renderDetails()}
       {currentView === "delete" && renderDelete()}
+      {currentView === "designate" && renderDesignateForm()}
     </div>
   );
 }

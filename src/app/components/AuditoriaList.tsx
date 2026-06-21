@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, Filter, Shield, Clock, User, Activity, ArrowDownUp, RefreshCw, FileText, Download, Eye, Trash2, X } from "lucide-react";
+import { Search, Filter, Shield, Clock, User, Activity, ArrowDownUp, RefreshCw, FileText, Download, Eye, Trash2, X, AlertTriangle } from "lucide-react";
 
 // Roteamento planejado para o futuro (React Router v7 Data Mode):
 // <Route path="auditoria" element={<AuditoriaLayout />}>
@@ -16,9 +16,24 @@ const auditoriaMock = [
   { id: "LOG-9917", date: "14/05/2023 11:20:05", user: "Sistema", role: "Sistema", action: "EXPIRAÇÃO_AUTOMATICA", module: "Licenças", target: "LIC-2023-A04", ip: "localhost" },
 ];
 
-export function AuditoriaList() {
+export function AuditoriaList({ currentRole }: { currentRole?: string }) {
   const [currentView, setCurrentView] = useState<"list" | "view" | "remove">("list");
   const [selectedLog, setSelectedLog] = useState<any>(null);
+
+  // VERIFICAÇÃO DE ACESSO: Se não for Administrador, exibe ecrã de bloqueio
+  if (currentRole !== "Administrador") {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 px-4 text-center bg-white dark:bg-[#1E293B] rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="w-16 h-16 bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mb-4">
+          <Shield className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Acesso Restrito</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md">
+          Apenas utilizadores com o perfil de <strong>Administrador</strong> têm permissão para visualizar e gerir os registos de auditoria do sistema.
+        </p>
+      </div>
+    );
+  }
 
   const renderViewLog = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-2xl mx-auto">
@@ -65,10 +80,10 @@ export function AuditoriaList() {
   const renderRemoveLog = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-sm mx-auto text-center">
       <div className="w-12 h-12 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto mb-4">
-        <Shield className="w-6 h-6" />
+        <AlertTriangle className="w-6 h-6" />
       </div>
       <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Remoção de Log Requerida</h2>
-      <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">Apenas administradores podem remover registros. Tem certeza que deseja apagar permanentemente o log <strong>{selectedLog?.id}</strong>?</p>
+      <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">Tem certeza que deseja apagar permanentemente o log <strong>{selectedLog?.id}</strong>?</p>
       <div className="flex flex-col gap-2">
         <button onClick={() => setCurrentView("list")} className="w-full flex justify-center items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors shadow-sm">
           <Trash2 className="w-4 h-4" /> Confirmar Remoção

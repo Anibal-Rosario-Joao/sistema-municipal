@@ -132,7 +132,7 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
     if (!selectedDoc) return;
     
     try {
-      const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/documentos/${selectedDoc.id}`, {
+      const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/documentos/${selectedDoc.id}/documentos`, {
         method: "DELETE",
         headers: {
           "Authorization": `Bearer ${localStorage.getItem("authToken")}`,
