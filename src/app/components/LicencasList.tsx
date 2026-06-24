@@ -1,18 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Search, Filter, MoreVertical, FileText, CheckCircle, AlertTriangle, ShieldCheck, X, QrCode, RefreshCw, XCircle, ThumbsUp, Download, ChevronDown, Eye } from "lucide-react";
+import { Plus, Search, Filter, MoreVertical, FileText, CheckCircle, AlertTriangle, ShieldCheck, X, QrCode, RefreshCw, XCircle, ThumbsUp, Download, ChevronDown, Eye, ShieldAlert } from "lucide-react";
 
 export function LicencasList({ currentRole }: { currentRole?: string }) {
-  const [currentView, setCurrentView] = useState<"list" | "request" | "approve" | "validate" | "renew" | "cancel" | "details" | "pdf">("list");
+  const [currentView, setCurrentView] = useState<"list" | "request" | "approve" | "validate" | "renew" | "cancel" | "details" | "pdf" | "vistoria">("list");
   const [selectedLicenca, setSelectedLicenca] = useState<any>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ==========================================================
-  // ESTADOS DA API
-  // ==========================================================
   const [licencas, setLicencas] = useState<any[]>([]);
-  const [obras, setObras] = useState<any[]>([]); // Obras para o Select de Criação
+  const [obras, setObras] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  // Filtros
+  
   const [searchTerm, setSearchTerm] = useState("");
   const [tipoFilter, setTipoFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -20,9 +17,12 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
   const isAdmin = currentRole === "Administrador";
   const isRequerente = currentRole === "Requerente";
   const isTecnico = currentRole === "Técnico";
+  const isFiscal = currentRole === "Fiscal";
   const isPúblico = currentRole === "Público";
 
-  // BUSCAR OBRAS PARA O DROPDOWN (Usado no Request Form)
+  // NOVO ESTADO: Vistoria do Fiscal
+  const [resultadoVistoria, setResultadoVistoria] = useState("REGULAR");
+
   const fetchObras = async () => {
     try {
       const response = await fetch("https://udder-grudging-cola.ngrok-free.dev/api/obras", {
@@ -40,8 +40,7 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
     }
   };
 
-  // BUSCA CENTRAL DE LICENÇAS NA API
-  const fetchLicencas = async (options?: { search?: string; tipo?: string; aprovadas?: boolean; clear?: boolean }) => {
+  const fetchLicencas = async (options?: { search?: string; tipo?: string; aprovadas?: boolean; clear?: boolean; estado?: string }) => {
     setIsLoading(true);
     try {
       let url = "https://udder-grudging-cola.ngrok-free.dev/api/licencas";
@@ -53,10 +52,12 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
 
       const term = options?.clear ? "" : (options?.search !== undefined ? options.search : searchTerm).trim();
       const tipo = options?.clear ? "" : (options?.tipo !== undefined ? options.tipo : tipoFilter);
-      
-      // Definição das rotas dinâmicas conforme a API
+      const estadoTarget = options?.estado !== undefined ? options.estado : statusFilter;
+
       if (options?.aprovadas) {
         url = `${url}/aprovadas`;
+      } else if (estadoTarget && estadoTarget === "PENDENTE_FISCALIZACAO") {
+        url = `${url}/estado/PENDENTE_FISCALIZACAO`;
       } else if (tipo) {
         url = `${url}/tipo/${tipo}`;
       } else if (term) {
@@ -85,65 +86,20 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
   useEffect(() => {
     fetchLicencas();
     if (isRequerente) fetchObras();
-
-    // 🛠️ INJEÇÃO DE CODIGO DE TESTE VIA CONSOLA
-    // Permite digitar window.testarApiDireto(32) na consola do navegador a qualquer momento
-    (window as any).testarApiDireto = async (idObraForcada: number = 32) => {
-      console.log(`🏃 [TESTE MANUAL] A disparar requisição direta com obraId: ${idObraForcada}...`);
-      try {
-        const res = await fetch("https://udder-grudging-cola.ngrok-free.dev/api/licencas", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${localStorage.getItem("authToken")}`
-          },
-          body: JSON.stringify({
-            descricao: "Licença de Teste Direto via Consola",
-            tipo: "CONSTRUCAO",
-            obra: {
-              id: idObraForcada // ESTRUTURA CORRIGIDA NO TESTE
-            }
-          })
-        });
-        const json = await res.json();
-        console.log("📥 [RESPOSTA DO TESTE MANUAL]:", json);
-        if (json.obraId === null || json.obraNome === null) {
-          console.error("❌ VEREDITO: A API não processou o objeto 'obra' corretamente.");
-        } else {
-          console.log("✅ VEREDITO: O payload aninhado foi processado com sucesso!");
-        }
-      } catch (err) {
-        console.error("❌ Falha na comunicação com a API no teste manual:", err);
-      }
-    };
-
-    return () => {
-      delete (window as any).testarApiDireto;
-    };
   }, [isRequerente]);
 
-  // SOLICITAR LICENÇA (POST API)
   const handleRequestLicenca = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsSubmitting(true);
     const formData = new FormData(e.currentTarget);
-    
     const rawObraId = formData.get("obraId");
     const parsedObraId = rawObraId ? parseInt(rawObraId as string, 10) : null;
 
-    // 🔥 ESTRUTURA CORRIGIDA: Enviando 'obra: { id: X }' em vez de 'obraId: X'
     const data = {
       descricao: formData.get("description"),
       tipo: formData.get("type"), 
-      obra: {
-        id: parsedObraId
-      }
+      obra: { id: parsedObraId }
     };
-
-    console.log("🚀 [DIAGNÓSTICO FRONTEND] Objeto intercetado antes do envio:", data);
-    if (!data.obra.id || isNaN(data.obra.id)) {
-      console.warn("⚠️ [AVISO] O valor de obraId capturado não é um número válido:", rawObraId);
-    }
 
     try {
       const response = await fetch("https://udder-grudging-cola.ngrok-free.dev/api/licencas", {
@@ -154,21 +110,10 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
         },
         body: JSON.stringify(data),
       });
-
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Erro ao solicitar: ${errorText || response.statusText}`);
       }
-
-      // Análise da resposta
-      const responseClone = response.clone();
-      try {
-        const responseData = await responseClone.json();
-        console.log("📥 [DIAGNÓSTICO BACKEND] Resposta crua devolvida pela API:", responseData);
-      } catch (e) {
-        console.log("ℹ️ A API não retornou um JSON legível.");
-      }
-
       alert("Licença solicitada com sucesso!");
       setCurrentView("list");
       fetchLicencas();
@@ -179,7 +124,36 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
     }
   };
 
-  // ACÇÃO DE DOWNLOAD PDF (GET API /pdf)
+  // NOVO: SUBMETER VISTORIA (FISCAL)
+  const handleVistoriaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedLicenca?.obraId) {
+      alert("Erro crítico: Nenhuma obra associada a esta licença.");
+      return;
+    }
+    
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/fiscalizacoes/${selectedLicenca.obraId}?resultado=${resultadoVistoria}`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("authToken")}`,
+          "ngrok-skip-browser-warning": "true"
+        }
+      });
+      if (!response.ok) throw new Error("Erro ao registar a vistoria. O servidor recusou a operação.");
+      
+      alert("Vistoria registada com sucesso!");
+      setCurrentView("list");
+      setResultadoVistoria("REGULAR");
+      fetchLicencas();
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleDownloadPdf = async (id: number | string) => {
     try {
       const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/licencas/${id}/pdf`, {
@@ -204,6 +178,42 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
       alert("Não foi possível gerar/transferir o PDF do Alvará.");
     }
   };
+
+  // VISTORIA FORM (FISCAL)
+  const renderVistoriaForm = () => (
+    <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-lg mx-auto">
+      <div className="flex items-center justify-between mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-blue-600" /> Registar Vistoria (Fiscal)
+          </h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Avaliação do terreno para a Licença {selectedLicenca?.numero || selectedLicenca?.id}</p>
+        </div>
+        <button onClick={() => setCurrentView("list")} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X className="w-5 h-5" /></button>
+      </div>
+      <form onSubmit={handleVistoriaSubmit} className="space-y-6">
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Resultado da Fiscalização no Terreno</label>
+          <select 
+            value={resultadoVistoria}
+            onChange={(e) => setResultadoVistoria(e.target.value)}
+            className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white transition-all font-medium"
+          >
+            <option value="REGULAR">🟢 Condições Regulares (Avançar para Pagamento)</option>
+            <option value="IRREGULAR">🟠 Condições Irregulares (Aplicar Multa)</option>
+            <option value="EMBARGADA">🔴 Irregularidade Grave (Embargar Obra)</option>
+          </select>
+        </div>
+        
+        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <button type="button" onClick={() => setCurrentView("list")} className="px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">Cancelar</button>
+          <button type="submit" disabled={isSubmitting} className="px-5 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg shadow-sm transition-colors disabled:opacity-50 flex items-center gap-2">
+            {isSubmitting ? "A registar..." : "Submeter Vistoria"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 
   const renderRequestForm = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-2xl mx-auto">
@@ -375,6 +385,7 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
 
   const renderList = () => {
     const licencasFiltradas = licencas.filter(l => statusFilter ? l.estado === statusFilter : true);
+    
     return (
       <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -420,12 +431,17 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
               <select 
                 className="w-full sm:w-auto pl-9 pr-8 py-2.5 appearance-none border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-[#1E293B] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer outline-none focus:ring-2 focus:ring-blue-500"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setStatusFilter(val);
+                  fetchLicencas({ estado: val });
+                }}
               >
                 <option value="">Filtrar Estado</option>
                 <option value="PENDENTE_PAGAMENTO">Pend. Pagamento</option>
                 <option value="PENDENTE_ANALISE">Pend. Análise</option>
                 <option value="PENDENTE_DOCUMENTOS">Pend. Documentos</option>
+                <option value="PENDENTE_FISCALIZACAO">Pend. Fiscalização</option>
                 <option value="APROVADA">Aprovada</option>
                 <option value="REJEITADA">Rejeitada</option>
                 <option value="CANCELADA">Cancelada</option>
@@ -483,6 +499,7 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border
                         ${licenca.estado === 'APROVADA' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800/30' : ''}
                         ${licenca.estado === 'PENDENTE_ANALISE' ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800/30' : ''}
+                        ${licenca.estado === 'PENDENTE_FISCALIZACAO' ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/20 dark:text-purple-400 dark:border-purple-800/30' : ''}
                         ${licenca.estado === 'PENDENTE_PAGAMENTO' ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800/30' : ''}
                         ${licenca.estado === 'PENDENTE_DOCUMENTOS' ? 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-800/30' : ''}
                         ${licenca.estado === 'EXPIRADA' || licenca.estado === 'REJEITADA' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/20 dark:text-rose-400 dark:border-rose-800/30' : ''}
@@ -501,9 +518,17 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
                           <Eye className="w-4 h-4" />
                         </button>
                         
+                        {/* AÇÃO DO TÉCNICO: ANALISAR */}
                         {isTecnico && licenca.estado === 'PENDENTE_ANALISE' && (
                           <button onClick={() => { setSelectedLicenca(licenca); setCurrentView("approve"); }} className="px-2 py-1 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 rounded transition-colors text-xs font-medium flex items-center gap-1">
                             <ThumbsUp className="w-3.5 h-3.5" /> Avaliar
+                          </button>
+                        )}
+
+                        {/* AÇÃO DO FISCAL: VISTORIAR */}
+                        {isFiscal && licenca.estado === 'PENDENTE_FISCALIZACAO' && (
+                          <button onClick={() => { setSelectedLicenca(licenca); setCurrentView("vistoria"); }} className="px-2 py-1 bg-purple-50 text-purple-600 hover:bg-purple-100 dark:bg-purple-900/20 dark:text-purple-400 rounded transition-colors text-xs font-medium flex items-center gap-1">
+                            <ShieldAlert className="w-3.5 h-3.5" /> Vistoriar
                           </button>
                         )}
                         
@@ -547,6 +572,7 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
       {currentView === "details" && renderDetails()}
       {currentView === "pdf" && renderPdfView()}
       {currentView === "approve" && renderApproveForm()}
+      {currentView === "vistoria" && renderVistoriaForm()}
     </div>
   );
 }

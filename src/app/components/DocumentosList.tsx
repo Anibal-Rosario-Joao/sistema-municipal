@@ -2,19 +2,19 @@ import React, { useState, useEffect, useRef } from "react";
 import { Search, Filter, Upload, Download, Eye, FileText, FolderOpen, Trash2, CheckCircle2, AlertCircle, X, ShieldCheck, XCircle } from "lucide-react";
 
 export function DocumentosList({ currentRole }: { currentRole?: string }) {
-  const [currentView, setCurrentView] = useState<"list" | "upload-doc" | "remove">("list");
+  // 1. Adicionado o estado "rejeitar-doc" ao currentView
+  const [currentView, setCurrentView] = useState<"list" | "upload-doc" | "remove" | "rejeitar-doc">("list");
   const [selectedDoc, setSelectedDoc] = useState<any>(null);
-  
-  // Novo estado para guardar o ficheiro em memória antes do upload
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  
+  // 2. Adicionado estado para armazenar a observação técnica
+  const [observacao, setObservacao] = useState("");
 
-  // Estados da API
   const [documentos, setDocumentos] = useState<any[]>([]);
   const [licencas, setLicencas] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Filtros
   const [searchTerm, setSearchTerm] = useState("");
   const [tipoFilter, setTipoFilter] = useState("");
   
@@ -24,7 +24,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // 1. CARREGAR LICENÇAS (Para o dropdown de upload)
   const fetchLicencas = async () => {
     try {
       const res = await fetch("https://udder-grudging-cola.ngrok-free.dev/api/licencas", {
@@ -42,7 +41,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
     }
   };
 
-  // 2. PESQUISAR / LISTAR DOCUMENTOS
   const fetchDocumentos = async (options?: { clear?: boolean }) => {
     setIsLoading(true);
     try {
@@ -83,12 +81,9 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
     if (isRequerente) fetchLicencas();
   }, [isRequerente]);
 
-  // 3. UPLOAD DE DOCUMENTO
   const handleUploadDocumento = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
-    
-    // Verifica agora o nosso estado de selectedFile
     if (!selectedFile) {
       alert("Por favor, selecione um ficheiro primeiro.");
       return;
@@ -97,7 +92,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
     setIsSubmitting(true);
     const licencaId = (form.elements.namedItem('licencaId') as HTMLSelectElement).value;
     const tipo = (form.elements.namedItem('tipo') as HTMLSelectElement).value;
-
     const formData = new FormData();
     formData.append("file", selectedFile);
     formData.append("tipo", tipo);
@@ -110,14 +104,13 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
         },
         body: formData,
       });
-
       if (!response.ok) {
         const errTxt = await response.text();
         throw new Error(`Erro ao enviar: ${errTxt}`);
       }
 
       alert("Documento enviado com sucesso!");
-      setSelectedFile(null); // Limpar ficheiro selecionado
+      setSelectedFile(null);
       setCurrentView("list");
       fetchDocumentos();
     } catch (err: any) {
@@ -127,31 +120,62 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
     }
   };
 
-  // 4. ELIMINAR DOCUMENTO (NOVO)
   const handleDeleteDocumento = async () => {
     if (!selectedDoc) return;
-    
     try {
-      const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/documentos/${selectedDoc.id}/documentos`, {
+      const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/documentos/${selectedDoc.id}`, {
         method: "DELETE",
         headers: {
           "Authorization": `Bearer ${localStorage.getItem("authToken")}`,
           "ngrok-skip-browser-warning": "true"
         }
       });
-      
       if (!response.ok) throw new Error("Erro ao apagar o documento no servidor.");
       
       alert("Documento removido com sucesso!");
       setCurrentView("list");
       setSelectedDoc(null);
-      fetchDocumentos(); // Atualizar a lista
+      fetchDocumentos();
     } catch (err: any) {
       alert(err.message || "Não foi possível remover o documento.");
     }
   };
 
-  // 5. VISUALIZAR / BAIXAR PDF (API)
+  // 3. Modificada para aceitar a observação e enviar na Query String
+  const handleAvaliarDocumento = async (id: number, acao: 'aprovar' | 'rejeitar', observacaoTexto: string = "") => {
+    try {
+      let url = `https://udder-grudging-cola.ngrok-free.dev/api/documentos/${id}/${acao}`;
+      
+      // Se for rejeitar, anexamos o parâmetro exigido pelo backend
+      if (acao === 'rejeitar') {
+        url += `?observacaoTecnica=${encodeURIComponent(observacaoTexto)}`;
+      }
+
+      const response = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("authToken")}`,
+          "ngrok-skip-browser-warning": "true"
+        }
+      });
+      
+      if (!response.ok) throw new Error(`Não foi possível ${acao} o documento.`);
+      
+      alert(`Documento ${acao === 'aprovar' ? 'aprovado' : 'rejeitado'} com sucesso!`);
+      
+      // Reset de estados após rejeição/aprovação
+      if (acao === 'rejeitar') {
+        setCurrentView("list");
+        setSelectedDoc(null);
+        setObservacao("");
+      }
+      
+      fetchDocumentos();
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
   const handleViewPdf = async (id: string | number, nomeFicheiro: string) => {
     try {
       const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/documentos/documentos/${id}/visualizar`, {
@@ -191,7 +215,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
       </div>
       
       <form onSubmit={handleUploadDocumento} className="space-y-6">
-        {/* ZONA DE DROP / FILE INPUT */}
         <div 
           className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-8 flex flex-col items-center justify-center text-center bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors cursor-pointer relative"
           onClick={() => fileInputRef.current?.click()}
@@ -199,7 +222,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
           <Upload className="w-8 h-8 text-blue-500 mb-3" />
           <p className="text-sm font-medium text-slate-900 dark:text-slate-200">Clique para selecionar o ficheiro</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Apenas PDF (Max. 10MB)</p>
-          
           <input 
             type="file" 
             ref={fileInputRef} 
@@ -215,23 +237,19 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
           />
         </div>
 
-        {/* PRÉ-VISUALIZADOR LOCAL DO FICHEIRO SELECIONADO */}
         {selectedFile && (
           <div className="flex items-center justify-between bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800/30 animate-in fade-in duration-200">
             <div className="flex items-center gap-2 truncate pr-4">
               <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
-              <span className="text-sm font-medium text-blue-800 dark:text-blue-200 truncate">
-                {selectedFile.name}
-              </span>
+              <span className="text-sm font-medium text-blue-800 dark:text-blue-200 truncate">{selectedFile.name}</span>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               <button
                 type="button"
                 onClick={(e) => {
-                  e.stopPropagation(); // Previne que abra a janela de seleção de ficheiro
+                  e.stopPropagation();
                   const url = window.URL.createObjectURL(selectedFile);
                   window.open(url, '_blank');
-                  // Não revogamos imediatamente para garantir que o browser carrega o PDF na nova aba
                 }}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors shadow-sm"
               >
@@ -245,7 +263,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
                   if (fileInputRef.current) fileInputRef.current.value = '';
                 }}
                 className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-md transition-colors"
-                title="Remover seleção"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -284,16 +301,7 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
-          <button 
-            type="button" 
-            onClick={() => {
-              setCurrentView("list");
-              setSelectedFile(null);
-            }} 
-            className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-          >
-            Cancelar
-          </button>
+          <button type="button" onClick={() => { setCurrentView("list"); setSelectedFile(null); }} className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">Cancelar</button>
           <button type="submit" disabled={isSubmitting || !selectedFile} className="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg shadow-sm transition-colors disabled:opacity-50">
             {isSubmitting ? "A Enviar..." : "Fazer Upload"}
           </button>
@@ -308,12 +316,41 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
       <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">Tem certeza que deseja apagar o documento <strong>{selectedDoc?.nome}</strong>? Esta ação não poderá ser desfeita e pode afetar o processo da licença.</p>
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
         <button type="button" onClick={() => setCurrentView("list")} className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">Cancelar</button>
+        <button type="button" onClick={handleDeleteDocumento} className="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors flex items-center gap-2">
+          <Trash2 className="w-4 h-4" /> Remover
+        </button>
+      </div>
+    </div>
+  );
+
+  // 4. Nova vista para recolher a observação técnica ao rejeitar
+  const renderRejeitar = () => (
+    <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-md mx-auto">
+      <h2 className="text-lg font-bold text-rose-600 dark:text-rose-400 mb-4">Rejeitar Documento</h2>
+      <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+        Por favor, forneça a observação técnica indicando o motivo da rejeição do documento <strong>{selectedDoc?.nome}</strong>:
+      </p>
+      <textarea
+        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-rose-500 outline-none text-slate-900 dark:text-white transition-all mb-6 min-h-[120px] resize-none"
+        placeholder="Escreva a observação técnica aqui (obrigatório)..."
+        value={observacao}
+        onChange={(e) => setObservacao(e.target.value)}
+      />
+      <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
         <button 
           type="button" 
-          onClick={handleDeleteDocumento} 
-          className="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors flex items-center gap-2"
+          onClick={() => { setCurrentView("list"); setObservacao(""); setSelectedDoc(null); }} 
+          className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
         >
-          <Trash2 className="w-4 h-4" /> Remover
+          Cancelar
+        </button>
+        <button 
+          type="button" 
+          onClick={() => handleAvaliarDocumento(selectedDoc.id, 'rejeitar', observacao)} 
+          disabled={!observacao.trim()} 
+          className="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors flex items-center gap-2 disabled:opacity-50"
+        >
+          <XCircle className="w-4 h-4" /> Confirmar Rejeição
         </button>
       </div>
     </div>
@@ -321,7 +358,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
 
   const renderList = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-      
       <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex gap-2 w-full max-w-2xl">
           <div className="relative flex-1">
@@ -335,14 +371,9 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
               className="w-full pl-9 pr-4 py-2 rounded-lg text-sm bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-blue-500 outline-none dark:text-white transition-all"
             />
           </div>
-          
           <select 
             value={tipoFilter}
-            onChange={(e) => { 
-              setTipoFilter(e.target.value);
-              // Como state em React é assíncrono, chamar logo após um set não usa o valor novo. O ideal seria num useEffect ou passar manualmente como fizemos:
-              setTimeout(() => fetchDocumentos({ clear: false }), 0); 
-            }}
+            onChange={(e) => { setTipoFilter(e.target.value); setTimeout(() => fetchDocumentos({ clear: false }), 0); }}
             className="w-40 px-3 py-2 rounded-lg text-sm bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 outline-none text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500 font-medium"
           >
             <option value="">Qualquer Tipo</option>
@@ -351,7 +382,6 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
             <option value="PLANTA_LOCALIZACAO">Planta Local.</option>
             <option value="COMPROVATIVO">Comprovativo</option>
           </select>
-
           <button onClick={() => fetchDocumentos()} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium transition-colors">
             Filtrar
           </button>
@@ -408,23 +438,46 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
                         {doc.status === 'REJEITADO' && <XCircle className="w-3 h-3" />}
                         {doc.status || 'DESCONHECIDO'}
                       </span>
-                      {doc.status === 'REJEITADO' && doc.observacaoTecnica && (
-                        <span className="text-[10px] text-rose-600 dark:text-rose-400 max-w-[200px] truncate" title={doc.observacaoTecnica}>
-                          Obs: {doc.observacaoTecnica}
-                        </span>
-                      )}
                     </div>
                   </td>
                   <td className="px-6 py-4 text-right flex items-center justify-end gap-2">
+                    
+                    {/* BOTÕES DE APROVAÇÃO (TÉCNICO) */}
+                    {isTecnico && doc.status === 'PENDENTE' && (
+                      <>
+                        <button 
+                          onClick={() => handleAvaliarDocumento(doc.id, 'aprovar')} 
+                          className="text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300 transition-colors p-1.5 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-900/30" 
+                          title="Aprovar Documento"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                        </button>
+                        
+                        {/* 5. Em vez de chamar a API, abrir modal de rejeição */}
+                        <button 
+                          onClick={() => {
+                            setSelectedDoc(doc);
+                            setObservacao("");
+                            setCurrentView("rejeitar-doc");
+                          }} 
+                          className="text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 transition-colors p-1.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-900/30" 
+                          title="Rejeitar Documento"
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                        <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+                      </>
+                    )}
+
                     <button 
                       onClick={() => handleViewPdf(doc.id, doc.nome)} 
-                      className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800" 
+                      className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800" 
                       title="Visualizar / Descarregar"
                     >
                       <Eye className="w-4 h-4" />
                     </button>
                     {(isAdmin || isRequerente) && (
-                      <button onClick={() => { setSelectedDoc(doc); setCurrentView("remove"); }} className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800" title="Remover Documento">
+                      <button onClick={() => { setSelectedDoc(doc); setCurrentView("remove"); }} className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800" title="Remover Documento">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -458,9 +511,11 @@ export function DocumentosList({ currentRole }: { currentRole?: string }) {
         )}
       </div>
 
+      {/* Renderização condicional das views */}
       {currentView === "list" && renderList()}
       {currentView === "upload-doc" && renderUploadForm()}
       {currentView === "remove" && renderRemove()}
+      {currentView === "rejeitar-doc" && renderRejeitar()}
     </div>
   );
 }
