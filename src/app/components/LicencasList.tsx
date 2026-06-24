@@ -20,8 +20,12 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
   const isFiscal = currentRole === "Fiscal";
   const isPúblico = currentRole === "Público";
 
-  // NOVO ESTADO: Vistoria do Fiscal
+  // Estado para Vistoria do Fiscal
   const [resultadoVistoria, setResultadoVistoria] = useState("REGULAR");
+
+  // NOVOS ESTADOS: Formulário de aprovação (Técnico / Administrador)
+  const [statusAprovacao, setStatusAprovacao] = useState("APROVADA");
+  const [validadeAprovacao, setValidadeAprovacao] = useState("2026-12-31");
 
   const fetchObras = async () => {
     try {
@@ -43,6 +47,7 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
   const fetchLicencas = async (options?: { search?: string; tipo?: string; aprovadas?: boolean; clear?: boolean; estado?: string }) => {
     setIsLoading(true);
     try {
+      // Por padrão, lista todas as licenças disponíveis antes de aplicar qualquer filtro específico
       let url = "https://udder-grudging-cola.ngrok-free.dev/api/licencas";
       if (options?.clear) {
         setSearchTerm("");
@@ -58,6 +63,9 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
         url = `${url}/aprovadas`;
       } else if (estadoTarget && estadoTarget === "PENDENTE_FISCALIZACAO") {
         url = `${url}/estado/PENDENTE_FISCALIZACAO`;
+      } else if (estadoTarget && estadoTarget === "PENDENTE_APROVACAO") {
+        // Nova rota integrada para o estado de Pendente Aprovação
+        url = `${url}/pendentes-aprovacao`;
       } else if (tipo) {
         url = `${url}/tipo/${tipo}`;
       } else if (term) {
@@ -124,7 +132,6 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
     }
   };
 
-  // NOVO: SUBMETER VISTORIA (FISCAL)
   const handleVistoriaSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLicenca?.obraId) {
@@ -149,6 +156,33 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
       fetchLicencas();
     } catch (err: any) {
       alert(err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // NOVA FUNÇÃO: SUBMETER APROVAÇÃO (PUT) PARA TÉCNICO E ADMINISTRADOR
+  const handleApproveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedLicenca?.id) return;
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`https://udder-grudging-cola.ngrok-free.dev/api/licencas/${selectedLicenca.id}/aprovar?status=${statusAprovacao}&validade=${validadeAprovacao}`, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("authToken")}`,
+          "ngrok-skip-browser-warning": "true"
+        }
+      });
+
+      if (!response.ok) throw new Error("Erro ao processar a aprovação da licença.");
+
+      alert(`Licença atualizada para ${statusAprovacao} com sucesso!`);
+      setCurrentView("list");
+      fetchLicencas();
+    } catch (err: any) {
+      alert(err.message || "Erro ao submeter parecer técnico.");
     } finally {
       setIsSubmitting(false);
     }
@@ -179,7 +213,6 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
     }
   };
 
-  // VISTORIA FORM (FISCAL)
   const renderVistoriaForm = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-lg mx-auto">
       <div className="flex items-center justify-between mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
@@ -187,7 +220,7 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
           <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-blue-600" /> Registar Vistoria (Fiscal)
           </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Avaliação do terreno para a Licença {selectedLicenca?.numero || selectedLicenca?.id}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Avaliação do terrain para a Licença {selectedLicenca?.numero || selectedLicenca?.id}</p>
         </div>
         <button onClick={() => setCurrentView("list")} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X className="w-5 h-5" /></button>
       </div>
@@ -265,30 +298,42 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
     </div>
   );
 
+  // FORMULÁRIO DE PARECER TÉCNICO E ADMINISTRADOR INTEGRADO COM PUT
   const renderApproveForm = () => (
     <div className="bg-white dark:bg-[#1E293B] rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 animate-in slide-in-from-bottom-4 fade-in duration-300 max-w-xl mx-auto">
       <div className="flex items-center justify-between mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Aprovar Licença (Técnico)</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Avaliação do processo {selectedLicenca?.numero || selectedLicenca?.id}</p>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Avaliar Processo de Licença</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Decisão para o processo {selectedLicenca?.numero || selectedLicenca?.id}</p>
         </div>
         <button onClick={() => setCurrentView("list")} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X className="w-5 h-5" /></button>
       </div>
-      <form className="space-y-6">
+      <form onSubmit={handleApproveSubmit} className="space-y-6">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Status</label>
-          <select className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white transition-all">
-            <option>APROVADA</option>
-            <option>REJEITADA</option>
+          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Status da Decisão</label>
+          <select 
+            value={statusAprovacao}
+            onChange={(e) => setStatusAprovacao(e.target.value)}
+            className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white transition-all"
+          >
+            <option value="APROVADA">APROVADA</option>
+            <option value="REJEITADA">REJEITADA</option>
           </select>
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Definir Validade</label>
-          <input type="date" className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white transition-all" />
+          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Definir Data de Validade</label>
+          <input 
+            type="date" 
+            value={validadeAprovacao}
+            onChange={(e) => setValidadeAprovacao(e.target.value)}
+            className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white transition-all" 
+          />
         </div>
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
           <button type="button" onClick={() => setCurrentView("list")} className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">Cancelar</button>
-          <button type="button" onClick={() => setCurrentView("list")} className="px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition-colors">Confirmar Parecer</button>
+          <button type="submit" disabled={isSubmitting} className="px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition-colors disabled:opacity-50">
+            {isSubmitting ? "A guardar..." : "Confirmar Parecer"}
+          </button>
         </div>
       </form>
     </div>
@@ -438,6 +483,8 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
                 }}
               >
                 <option value="">Filtrar Estado</option>
+                {/* ADICIONADO: Nova opção de filtro para o estado Pendente Aprovação */}
+                <option value="PENDENTE_APROVACAO">⏳ Pend. Aprovação</option>
                 <option value="PENDENTE_PAGAMENTO">Pend. Pagamento</option>
                 <option value="PENDENTE_ANALISE">Pend. Análise</option>
                 <option value="PENDENTE_DOCUMENTOS">Pend. Documentos</option>
@@ -499,6 +546,7 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border
                         ${licenca.estado === 'APROVADA' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800/30' : ''}
                         ${licenca.estado === 'PENDENTE_ANALISE' ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800/30' : ''}
+                        ${licenca.estado === 'PENDENTE_APROVACAO' ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-900/20 dark:text-indigo-400 dark:border-indigo-800/30' : ''}
                         ${licenca.estado === 'PENDENTE_FISCALIZACAO' ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/20 dark:text-purple-400 dark:border-purple-800/30' : ''}
                         ${licenca.estado === 'PENDENTE_PAGAMENTO' ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800/30' : ''}
                         ${licenca.estado === 'PENDENTE_DOCUMENTOS' ? 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-800/30' : ''}
@@ -518,8 +566,8 @@ export function LicencasList({ currentRole }: { currentRole?: string }) {
                           <Eye className="w-4 h-4" />
                         </button>
                         
-                        {/* AÇÃO DO TÉCNICO: ANALISAR */}
-                        {isTecnico && licenca.estado === 'PENDENTE_ANALISE' && (
+                        {/* MODIFICADO: Habilita o botão Avaliar para Técnico e Administrador nos estados PENDENTE_ANALISE e PENDENTE_APROVACAO */}
+                        {(isTecnico || isAdmin) && (licenca.estado === 'PENDENTE_ANALISE' || licenca.estado === 'PENDENTE_APROVACAO') && (
                           <button onClick={() => { setSelectedLicenca(licenca); setCurrentView("approve"); }} className="px-2 py-1 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 rounded transition-colors text-xs font-medium flex items-center gap-1">
                             <ThumbsUp className="w-3.5 h-3.5" /> Avaliar
                           </button>
