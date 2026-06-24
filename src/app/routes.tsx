@@ -1,5 +1,6 @@
 import React from "react";
-import { createBrowserRouter } from "react-router";
+// 🚀 Alterado: Importa createHashRouter em vez de createBrowserRouter
+import { createHashRouter } from "react-router"; 
 import { AuthLayout } from "./components/AuthLayout";
 import { LoginView } from "./components/LoginView";
 import { RegisterView } from "./components/RegisterView";
@@ -13,7 +14,8 @@ import { TecnicoView } from "./components/TecnicoView";
 import { TesourariaView } from "./components/TesourariaView";
 import { FiscalView } from "./components/FiscalView";
 
-export const router = createBrowserRouter([
+// 🚀 Alterado: De createBrowserRouter para createHashRouter
+export const router = createHashRouter([
   // 1. Rotas Públicas (Autenticação)
   {
     path: "/",
@@ -52,6 +54,6 @@ export const router = createBrowserRouter([
   // 3. Rota de Fallback (Caso o cargo não seja reconhecido)
   {
     path: "/home",
-    element: <HomeView />, // Pode criar uma tela genérica dizendo "Acesso Restrito" ou "Sem Perfil"
+    element: <HomeView />,
   },
 ]);
